@@ -175,9 +175,9 @@ export default function CommunicationPanel() {
   return (
     <Card className="rounded-none min-h-full h-auto w-full flex flex-col">
       {/* Header */}
-      <CardHeader className="flex flex-row items-center justify-between py-3 px-4">
-        <CardTitle>Communication</CardTitle>
-        <div className="flex items-center gap-1">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 py-2.5 px-3">
+        <CardTitle className="text-base">Communication</CardTitle>
+        <div className="flex items-center gap-1.5">
           <Button
             size="sm"
             variant={activeTab === "video" ? "default" : "outline"}

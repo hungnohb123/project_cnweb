@@ -208,8 +208,12 @@ export const useCollaborationStore = create<CollaborationState>()(
       testCases?: Array<{ input: string; output: string }>,
     ) => {
       const { roomDetails, sourceCode } = get();
-      if (!roomDetails || !sourceCode) {
-        console.error("Missing roomDetails or sourceCode");
+      if (!roomDetails) {
+        console.error("Missing roomDetails");
+        return;
+      }
+      if (!sourceCode || !sourceCode.trim()) {
+        toast.warn("Please write some code in the Editor first!");
         return;
       }
 

@@ -57,14 +57,18 @@ router.post("/private", authenticateHttp, async (req, res) => {
         params,
         timeout: 5000,
       });
-      questionId = qRes.data?._id || null;
+      questionId =
+        qRes.data?.questionID != null ? String(qRes.data.questionID) : qRes.data?._id || null;
     } catch (qErr) {
       // Fallback: pick any active question if specific filter had no match
       try {
         const fallbackRes = await axios.get(`${config.QUESTION_SERVICE_URL}/v1/questions/pick`, {
           timeout: 5000,
         });
-        questionId = fallbackRes.data?._id || null;
+        questionId =
+          fallbackRes.data?.questionID != null
+            ? String(fallbackRes.data.questionID)
+            : fallbackRes.data?._id || null;
       } catch (fallbackErr) {
         console.warn("Could not pick question for private room:", fallbackErr.message);
       }

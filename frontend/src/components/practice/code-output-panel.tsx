@@ -34,9 +34,9 @@ export default function CodeOutputPanel() {
 
   return (
     <Card className={"rounded-none min-h-full h-auto w-full flex flex-col"}>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 p-3 sticky top-0 z-10 bg-white">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 p-3 sticky top-0 z-10 bg-white">
         <CardTitle className="text-base">Output</CardTitle>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="sm"
             variant={showStdin ? "secondary" : "outline"}
