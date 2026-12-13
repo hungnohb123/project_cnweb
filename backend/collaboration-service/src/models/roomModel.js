@@ -45,6 +45,10 @@ const roomSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    isPrivate: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

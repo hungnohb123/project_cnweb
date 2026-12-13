@@ -51,11 +51,13 @@ async function sendJob(job) {
 router.post("/submit-code", async (req, res) => {
     try {
         // export job
-        const {room_id, language, source_code} = req.body
+        const {room_id, language, source_code, stdin, testCases} = req.body
         const job = {
             room_id: room_id,
             language: language,
-            source_code: source_code
+            source_code: source_code,
+            stdin: stdin || "",
+            testCases: Array.isArray(testCases) ? testCases : undefined,
         }
 
         console.log(">>> Got code ", job)
@@ -109,7 +111,7 @@ router.post("/submit-code", async (req, res) => {
 router.post("/execute-callback", async (req, res) => {
     try {
         // get result
-        const {room_id, isError, output} = req.body
+        const {room_id, isError, output, testResults} = req.body
         
         // delete the timeout or ignore if the job is timeout
         if (activeTimers.has(room_id)) {
@@ -125,7 +127,8 @@ router.post("/execute-callback", async (req, res) => {
             type: "code-execution-result",
             data: {
                 isError: isError,
-                output: output
+                output: output,
+                ...(testResults ? { testResults } : {}),
             }
         }
 

@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import dynamic from "next/dynamic";
+import { toast } from "react-toastify";
+import { Share2 } from "lucide-react";
+import { collaborationAPI } from "@/lib/api-client";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import Header from "@/components/ui/header";
 import QuestionPanel from "@/components/practice/question-panel";
@@ -41,10 +44,24 @@ export default function PracticePage() {
     }
   }, [isMatching, isRoomPreparing, router]);
 
-  // Fetch room details on mount
+  // Fetch room details on mount (auto-join if opened via ?invite=1)
   useEffect(() => {
     if (roomId) {
-      fetchRoomDetails(roomId).catch((err) => {
+      const initRoom = async () => {
+        const isInvite =
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("invite") === "1";
+        if (isInvite) {
+          try {
+            await collaborationAPI.joinRoom(roomId);
+          } catch (joinErr) {
+            console.error("Failed to auto-join via invite link:", joinErr);
+          }
+        }
+        await fetchRoomDetails(roomId);
+      };
+
+      initRoom().catch((err) => {
         console.error("Failed to fetch room details:", err);
       });
     }
@@ -68,6 +85,17 @@ export default function PracticePage() {
   const handleLeaveSession = () => {
     // Simply redirect to home page
     router.push("/");
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!roomId) return;
+    const inviteUrl = `${window.location.origin}/practice/${roomId}?invite=1`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      toast.success("Invite link copied to clipboard!");
+    } catch {
+      toast.info(`Share this Room ID: ${roomId}`);
+    }
   };
 
   // Loading state
@@ -103,6 +131,12 @@ export default function PracticePage() {
       <div className="h-screen w-full flex flex-col">
         <Header>
           <div className="flex items-center gap-4">
+            {!isReadOnly && (
+              <Button variant={"outline"} onClick={handleCopyInviteLink}>
+                <Share2 className="h-4 w-4 mr-2" />
+                Copy Invite Link
+              </Button>
+            )}
             <Button variant={"destructive"} onClick={handleLeaveSession}>
               Leave Room
             </Button>

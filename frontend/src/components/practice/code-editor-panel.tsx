@@ -48,7 +48,7 @@ export default function CodeEditorPanel({ readOnly = false }: CodeEditorPanelPro
   const roomId = params?.id as string;
 
   const { roomDetails, documentContent } = useCollaborationState();
-  const { changeLanguage, updateLanguage, setSourceCode, setExecutionResult, setIsExecuting } =
+  const { changeLanguage, updateLanguage, setSourceCode, setExecutionResult, setIsExecuting, addChatMessage } =
     useCollaborationActions();
 
   const [editorInstance, setEditorInstance] = useState<editor.IStandaloneCodeEditor | null>(null);
@@ -132,6 +132,8 @@ export default function CodeEditorPanel({ readOnly = false }: CodeEditorPanelPro
             setExecutionResult(message.data);
           } else if (message.type === "code-execution-started") {
             setIsExecuting(true);
+          } else if (message.type === "chat-message") {
+            addChatMessage(message.data);
           }
         } catch {
           // Ignore non-JSON messages (e.g., Yjs updates)
@@ -156,6 +158,7 @@ export default function CodeEditorPanel({ readOnly = false }: CodeEditorPanelPro
     setSourceCode,
     setExecutionResult,
     setIsExecuting,
+    addChatMessage,
   ]);
 
   // Update Monaco language when room language changes

@@ -48,9 +48,17 @@ const sendVerificationEmail = async (username, email, verificationToken, verific
     },
   };
 
+  if (!process.env.EMAIL_PASSWORD) {
+    console.log(
+      `[DEV MAIL] Skipping SMTP (EMAIL_PASSWORD not set). Verification code for ${email}: ${verificationCode} | Link: ${verificationLink}`,
+    );
+    return { devMode: true };
+  }
+
   try {
     await transporter.sendMail(mailOptions);
     console.log("Verification email sent successfully");
+    return { devMode: false };
   } catch (error) {
     console.error("Error sending email: ", error);
     throw new Error("Error sending verification email");

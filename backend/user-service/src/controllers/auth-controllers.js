@@ -32,10 +32,18 @@ exports.registerUser = async (req, res) => {
     await user.save();
 
     try {
-      await sendVerificationEmail(username, email, verificationToken, verificationCode);
-      return res.status(201).json({
-        message: "User registered successfully. Verification email sent.",
+      const mailResult = await sendVerificationEmail(
+        username,
+        email,
         verificationToken,
+        verificationCode,
+      );
+      return res.status(201).json({
+        message: mailResult?.devMode
+          ? "User registered (dev mode: no SMTP configured). Use the verification code shown."
+          : "User registered successfully. Verification email sent.",
+        verificationToken,
+        ...(mailResult?.devMode ? { devVerificationCode: verificationCode } : {}),
       });
     } catch (emailErr) {
       console.error("Email sending failed:", emailErr);
@@ -109,8 +117,18 @@ exports.resendVerificationCode = async (req, res) => {
     user.verificationCodeExpiry = Date.now() + 3600000;
     await user.save();
 
-    await sendVerificationEmail(user.username, user.email, verificationToken, newCode);
-    return res.status(200).json({ message: "Verification code resent successfully!" });
+    const mailResult = await sendVerificationEmail(
+      user.username,
+      user.email,
+      verificationToken,
+      newCode,
+    );
+    return res.status(200).json({
+      message: mailResult?.devMode
+        ? `Dev mode (no SMTP configured). Your new verification code is: ${newCode}`
+        : "Verification code resent successfully!",
+      ...(mailResult?.devMode ? { devVerificationCode: newCode } : {}),
+    });
   } catch (err) {
     console.error(err);
     return res.status(400).json({ message: "Please try again" });

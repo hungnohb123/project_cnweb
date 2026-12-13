@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,6 +38,7 @@ type BackendError = {
 export default function VerifyAccountPage() {
   const { token } = useParams<{ token: string }>();
   const [otp, setOtp] = useState("");
+  const [devCode, setDevCode] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -45,6 +46,16 @@ export default function VerifyAccountPage() {
   const [icon, setIcon] = useState("");
   const router = useRouter();
   const { checkAuth } = useAuthContext();
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const codeParam = new URLSearchParams(window.location.search).get("code");
+      if (codeParam) {
+        setDevCode(codeParam);
+        setOtp(codeParam);
+      }
+    }
+  }, []);
 
   const mutation = useMutation<VerifyResponse, AxiosError<BackendError>, VerifyPayload>({
     mutationFn: async (payload) => {
@@ -103,7 +114,7 @@ export default function VerifyAccountPage() {
   };
 
   const resendMutation = useMutation<
-    { message?: string },
+    { message?: string; devVerificationCode?: number },
     AxiosError<BackendError>,
     { verificationToken: string }
   >({
@@ -112,6 +123,11 @@ export default function VerifyAccountPage() {
     },
     onSuccess: (data) => {
       console.log(data);
+      if (data.devVerificationCode) {
+        const codeStr = String(data.devVerificationCode);
+        setDevCode(codeStr);
+        setOtp(codeStr);
+      }
       setOpen(true);
       setTitle("Verification code resent!");
       setDescription(data.message || "Please check your email for the new verification code.");
@@ -150,9 +166,16 @@ export default function VerifyAccountPage() {
               </CardHeader>
 
               <CardContent className="grid gap-6">
+                {devCode && (
+                  <div className="rounded-md bg-blue-50 border border-blue-200 p-3 text-center text-sm text-blue-800">
+                    Demo mode (no SMTP): Your verification code is{" "}
+                    <strong className="font-mono">{devCode}</strong>
+                  </div>
+                )}
                 <div className="grid gap-3">
                   <InputOTP
                     maxLength={6}
+                    value={otp}
                     onChange={(value: string) => {
                       const numericValue = value.replace(/\D/g, "");
                       setOtp(numericValue);

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Carousel,
   CarouselContent,
@@ -15,12 +17,18 @@ import { useMatchingState, useMatchingActions } from "@/stores/matching-store";
 import { clsx } from "clsx";
 import { LeafIcon, FlameIcon, LightningIcon } from "./difficulty-icons";
 import { topics } from "./topic-icons";
-import { accountAPI } from "@/lib/api-client";
+import { accountAPI, collaborationAPI } from "@/lib/api-client";
+import { toast } from "react-toastify";
+import { Link2, Users } from "lucide-react";
 
 const MatchMake = () => {
+  const router = useRouter();
   const { isMatching, isRoomPreparing, selectedTopic, matchFound } = useMatchingState();
   const { startMatch, setSelectedTopic } = useMatchingActions();
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | null>(null);
+  const [joinInput, setJoinInput] = useState("");
+  const [isCreatingPrivate, setIsCreatingPrivate] = useState(false);
+  const [isJoiningPrivate, setIsJoiningPrivate] = useState(false);
 
   const chunkTopics = (topicList: typeof topics, size: number) => {
     const chunks = [];
@@ -42,6 +50,53 @@ const MatchMake = () => {
       }
     } catch (err) {
       console.error("User expired before matchmaking:", err);
+    }
+  };
+
+  const handleCreatePrivateRoom = async () => {
+    if (isCreatingPrivate) return;
+    setIsCreatingPrivate(true);
+    try {
+      const difficulty = selectedDifficulty
+        ? selectedDifficulty.charAt(0) + selectedDifficulty.slice(1).toLowerCase()
+        : "all";
+      const topic = selectedTopic || "all";
+      const res = await collaborationAPI.createPrivateRoom(topic, difficulty);
+      if (res.success && res.room?.roomId) {
+        const inviteUrl = `${window.location.origin}/practice/${res.room.roomId}?invite=1`;
+        await navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+        toast.success("Private room created! Invite link copied to clipboard.");
+        router.push(`/practice/${res.room.roomId}`);
+      }
+    } catch (err) {
+      console.error("Failed to create private room:", err);
+      toast.error("Failed to create private room");
+    } finally {
+      setIsCreatingPrivate(false);
+    }
+  };
+
+  const handleJoinPrivateRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = joinInput.trim();
+    if (!raw || isJoiningPrivate) return;
+
+    // Extract roomId whether user pasted a full invite URL or just the roomId
+    const match = raw.match(/\/practice\/([^/?#]+)/);
+    const targetRoomId = match ? match[1] : raw;
+
+    setIsJoiningPrivate(true);
+    try {
+      const res = await collaborationAPI.joinRoom(targetRoomId);
+      if (res.success) {
+        toast.success("Joined private room!");
+        router.push(`/practice/${targetRoomId}`);
+      }
+    } catch (err) {
+      console.error("Failed to join private room:", err);
+      toast.error("Could not join room. Check the Room ID or invite link.");
+    } finally {
+      setIsJoiningPrivate(false);
     }
   };
 
@@ -197,7 +252,7 @@ const MatchMake = () => {
           </div>
         </div>
 
-        <div className="text-center">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <Button
             onClick={findMatch}
             disabled={isMatching}
@@ -208,7 +263,40 @@ const MatchMake = () => {
           >
             {isMatching ? "Searching..." : "Find your practice partner"}
           </Button>
+          <Button
+            variant="outline"
+            onClick={handleCreatePrivateRoom}
+            disabled={isMatching || isCreatingPrivate}
+            className="px-6 py-3 rounded-lg font-medium"
+          >
+            <Users className="h-4 w-4 mr-2" />
+            {isCreatingPrivate ? "Creating..." : "Create Private Room"}
+          </Button>
         </div>
+
+        <form
+          onSubmit={handleJoinPrivateRoom}
+          className="mt-6 pt-5 border-t flex flex-col sm:flex-row items-center gap-2"
+        >
+          <div className="relative flex-1 w-full">
+            <Link2 className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={joinInput}
+              onChange={(e) => setJoinInput(e.target.value)}
+              placeholder="Have an invite link or Room ID? Paste here to join..."
+              className="pl-9"
+              disabled={isMatching || isJoiningPrivate}
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={!joinInput.trim() || isMatching || isJoiningPrivate}
+            className="w-full sm:w-auto"
+          >
+            {isJoiningPrivate ? "Joining..." : "Join Private Room"}
+          </Button>
+        </form>
       </Card>
     </div>
   );

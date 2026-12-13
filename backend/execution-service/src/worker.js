@@ -13,7 +13,7 @@ const PISTON_EXECUTION_TIMEOUT_MS = 40000 // 40s
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function callPistonAPI(language, source_code, timeout_ms) {
+async function callPistonAPI(language, source_code, stdin, timeout_ms) {
     try {
         const payload = {
             language: language,
@@ -23,6 +23,7 @@ async function callPistonAPI(language, source_code, timeout_ms) {
                     content: source_code
                 }
             ],
+            stdin: stdin || "",
             run_timeout: 10000,
             compile_timeout: 30000
         }
@@ -64,7 +65,7 @@ async function processSubmission(submit) {
     // first 2 time: check for connection
     for (let i = 1; i <= MAX_RETRIES - 1; i++) {
         try {
-            const response = await callPistonAPI(submit.language, submit.source_code, AXIOS_CONNECTION_TIMEOUT_MS)
+            await callPistonAPI(submit.language, submit.source_code, submit.stdin || "", AXIOS_CONNECTION_TIMEOUT_MS)
         } catch (error) {
             if (error.response) {
                 const statusCode = error.response.status
@@ -98,7 +99,56 @@ async function processSubmission(submit) {
 
     // final try: timeout 40s
     try {
-        const response = await callPistonAPI(submit.language, submit.source_code, PISTON_EXECUTION_TIMEOUT_MS)
+        if (Array.isArray(submit.testCases) && submit.testCases.length > 0) {
+            const cases = []
+            let passedCount = 0
+
+            for (let i = 0; i < submit.testCases.length; i++) {
+                const tc = submit.testCases[i]
+                const tcInput = String(tc.input ?? "")
+                const tcExpected = String(tc.output ?? "").trim()
+                const response = await callPistonAPI(
+                    submit.language,
+                    submit.source_code,
+                    tcInput,
+                    PISTON_EXECUTION_TIMEOUT_MS
+                )
+
+                const hasRunError = Boolean(response.run.status) || response.run.code !== 0
+                const actualOutput = hasRunError
+                    ? (response.run.message || response.run.output || "").trim()
+                    : (response.run.output || "").trim()
+                const passed = !hasRunError && actualOutput === tcExpected
+                if (passed) passedCount++
+
+                cases.push({
+                    index: i + 1,
+                    input: tcInput,
+                    expected: tcExpected,
+                    actual: actualOutput,
+                    passed,
+                    isError: hasRunError,
+                })
+            }
+
+            const totalCount = cases.length
+            result.isError = passedCount < totalCount
+            result.output = `Passed ${passedCount}/${totalCount} test cases`
+            result.testResults = {
+                passedCount,
+                totalCount,
+                cases,
+            }
+            console.log(">>> Finish test job", result.room_id, result.output)
+            return result
+        }
+
+        const response = await callPistonAPI(
+            submit.language,
+            submit.source_code,
+            submit.stdin || "",
+            PISTON_EXECUTION_TIMEOUT_MS
+        )
                    
         // set isError
         if (response.run.status) { // runtime error

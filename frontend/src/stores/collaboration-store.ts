@@ -4,7 +4,7 @@ import axios, { AxiosError } from "axios";
 import { toast } from "react-toastify";
 import { ProgrammingLanguage } from "@/utils/enums";
 import { collaborationConfig } from "@/utils/config";
-import { collaborationAPI, RoomDetails, questionAPI, Question } from "@/lib/api-client";
+import { collaborationAPI, RoomDetails, questionAPI, Question, ChatMessage } from "@/lib/api-client";
 
 let executionTimer: NodeJS.Timeout | null = null;
 const EXECUTION_TIMEOUT_MS = 60000; // 60s
@@ -13,6 +13,25 @@ const MAX_RETRIES = 3;
 const RETRY_DELAY_MS = 1500;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export interface TestCaseResult {
+  index: number;
+  input: string;
+  expected: string;
+  actual: string;
+  passed: boolean;
+  isError?: boolean;
+}
+
+export interface ExecutionResult {
+  output: string;
+  isError: boolean;
+  testResults?: {
+    passedCount: number;
+    totalCount: number;
+    cases: TestCaseResult[];
+  };
+}
 
 interface CollaborationState {
   // Room state
@@ -23,10 +42,7 @@ interface CollaborationState {
 
   sourceCode: string;
   isExecuting: boolean;
-  executionResult: {
-    output: string;
-    isError: boolean;
-  } | null;
+  executionResult: ExecutionResult | null;
 
   // Question state
   questionDetails: Question | null;
@@ -34,6 +50,7 @@ interface CollaborationState {
   questionError: string | null;
 
   agoraToken: string | null;
+  chatMessages: ChatMessage[];
 
   // Actions
   fetchRoomDetails: (roomId: string) => Promise<void>;
@@ -43,11 +60,17 @@ interface CollaborationState {
   reset: () => void;
 
   setSourceCode: (code: string) => void;
-  submitCode: () => Promise<void>;
-  setExecutionResult: (result: { output: string; isError: boolean }) => void;
+  submitCode: (
+    stdin?: string,
+    testCases?: Array<{ input: string; output: string }>,
+  ) => Promise<void>;
+  setExecutionResult: (result: ExecutionResult) => void;
   setIsExecuting: (isExecuting: boolean) => void;
 
   fetchAgoraToken: (roomId: string, userId: string) => Promise<void>;
+  fetchChatMessages: (roomId: string) => Promise<void>;
+  sendChatMessage: (roomId: string, text: string, senderName?: string) => Promise<void>;
+  addChatMessage: (message: ChatMessage) => void;
 }
 
 const initialState = {
@@ -64,6 +87,7 @@ const initialState = {
   questionError: null,
 
   agoraToken: null,
+  chatMessages: [],
 };
 
 export const useCollaborationStore = create<CollaborationState>()(
@@ -179,7 +203,10 @@ export const useCollaborationStore = create<CollaborationState>()(
       set({ executionResult: result, isExecuting: false });
     },
 
-    submitCode: async () => {
+    submitCode: async (
+      stdin?: string,
+      testCases?: Array<{ input: string; output: string }>,
+    ) => {
       const { roomDetails, sourceCode } = get();
       if (!roomDetails || !sourceCode) {
         console.error("Missing roomDetails or sourceCode");
@@ -212,6 +239,8 @@ export const useCollaborationStore = create<CollaborationState>()(
             room_id: roomDetails.roomId,
             language: roomDetails.programmingLanguage,
             source_code: sourceCode,
+            stdin: stdin || "",
+            ...(testCases && testCases.length > 0 ? { testCases } : {}),
           },
         );
 
@@ -241,6 +270,41 @@ export const useCollaborationStore = create<CollaborationState>()(
       set({ isExecuting: isExecuting });
     },
 
+    fetchChatMessages: async (roomId: string) => {
+      try {
+        const res = await collaborationAPI.getChatMessages(roomId);
+        if (res.success) {
+          set({ chatMessages: res.messages || [] });
+        }
+      } catch (error) {
+        console.error("Failed to fetch chat messages:", error);
+      }
+    },
+
+    sendChatMessage: async (roomId: string, text: string, senderName?: string) => {
+      try {
+        const res = await collaborationAPI.sendChatMessage(roomId, text, senderName);
+        if (res.success && res.message) {
+          get().addChatMessage(res.message);
+        }
+      } catch (error) {
+        const errorMessage =
+          error instanceof AxiosError
+            ? error.response?.data?.error || error.message
+            : "Failed to send message";
+        toast.error(errorMessage);
+      }
+    },
+
+    addChatMessage: (message: ChatMessage) => {
+      set((state) => {
+        if (state.chatMessages.some((m) => m.id === message.id)) {
+          return state;
+        }
+        return { chatMessages: [...state.chatMessages, message] };
+      });
+    },
+
     // Reset state
     reset: () => {
       set({
@@ -262,6 +326,7 @@ export const useCollaborationState = () => {
   const questionDetails = useCollaborationStore((state) => state.questionDetails);
   const isQuestionLoading = useCollaborationStore((state) => state.isQuestionLoading);
   const questionError = useCollaborationStore((state) => state.questionError);
+  const chatMessages = useCollaborationStore((state) => state.chatMessages);
 
   return {
     roomDetails,
@@ -274,6 +339,7 @@ export const useCollaborationState = () => {
     questionDetails,
     isQuestionLoading,
     questionError,
+    chatMessages,
   };
 };
 
@@ -290,6 +356,9 @@ export const useCollaborationActions = () => {
   const submitCode = useCollaborationStore((state) => state.submitCode);
   const setExecutionResult = useCollaborationStore((state) => state.setExecutionResult);
   const setIsExecuting = useCollaborationStore((state) => state.setIsExecuting);
+  const fetchChatMessages = useCollaborationStore((state) => state.fetchChatMessages);
+  const sendChatMessage = useCollaborationStore((state) => state.sendChatMessage);
+  const addChatMessage = useCollaborationStore((state) => state.addChatMessage);
 
   return {
     fetchRoomDetails,
@@ -302,5 +371,8 @@ export const useCollaborationActions = () => {
     submitCode,
     setExecutionResult,
     setIsExecuting,
+    fetchChatMessages,
+    sendChatMessage,
+    addChatMessage,
   };
 };

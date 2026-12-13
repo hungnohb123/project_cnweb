@@ -6,6 +6,7 @@ class RoomManager {
     this.roomDocs = new Map(); // roomId -> Y.Doc
     this.roomClients = new Map(); // roomId -> Set<WebSocket>
     this.roomTimeouts = new Map(); // roomId -> setTimeout ID
+    this.roomChats = new Map(); // roomId -> Array<ChatMessage>
   }
 
   /**
@@ -19,6 +20,9 @@ class RoomManager {
         const doc = new Y.Doc();
         this.roomDocs.set(roomId, doc);
         this.roomClients.set(roomId, new Set());
+        if (!this.roomChats.has(roomId)) {
+          this.roomChats.set(roomId, []);
+        }
         this.startRoomTimeout(roomId);
       }
       return true;
@@ -120,6 +124,7 @@ class RoomManager {
     // Clean up room data from memory
     this.roomDocs.delete(roomId);
     this.roomClients.delete(roomId);
+    this.roomChats.delete(roomId);
     this.clearRoomTimeout(roomId);
 
     // Broadcast room closure to all connected clients
@@ -185,6 +190,35 @@ class RoomManager {
       },
     };
     this.broadcastToRoom(roomId, message);
+  }
+
+  /**
+   * Store and broadcast a chat message to all clients in a room
+   * @param {string} roomId - Room ID
+   * @param {Object} chatMessage - { id, senderId, senderName, text, timestamp }
+   */
+  addChatMessage(roomId, chatMessage) {
+    if (!this.roomChats.has(roomId)) {
+      this.roomChats.set(roomId, []);
+    }
+    const messages = this.roomChats.get(roomId);
+    messages.push(chatMessage);
+    if (messages.length > 200) {
+      messages.shift();
+    }
+    this.broadcastToRoom(roomId, {
+      type: "chat-message",
+      data: chatMessage,
+    });
+  }
+
+  /**
+   * Get recent chat messages for a room
+   * @param {string} roomId - Room ID
+   * @returns {Array<Object>}
+   */
+  getChatMessages(roomId) {
+    return this.roomChats.get(roomId) || [];
   }
 }
 

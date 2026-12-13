@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardTitle, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Video, VideoOff } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { MessageSquare, Mic, MicOff, Send, Video, VideoOff } from "lucide-react";
 import AgoraRTC, {
   AgoraRTCProvider,
   LocalVideoTrack,
@@ -128,10 +129,17 @@ function AgoraVideoCall(props: { userId: string | undefined }) {
 }
 
 export default function CommunicationPanel() {
-  const { roomDetails, agoraToken } = useCollaborationStore();
-  const { fetchAgoraToken } = useCollaborationActions();
+  const { roomDetails, agoraToken, chatMessages } = useCollaborationStore();
+  const { fetchAgoraToken, fetchChatMessages, sendChatMessage } = useCollaborationActions();
   const { user } = useAuthContext();
   const userId = user?.username;
+  const currentUserId = user?._id;
+
+  const [activeTab, setActiveTab] = useState<"video" | "chat">("video");
+  const [messageInput, setMessageInput] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [lastSeenCount, setLastSeenCount] = useState(0);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (roomDetails?.roomId && userId && !agoraToken) {
@@ -139,17 +147,67 @@ export default function CommunicationPanel() {
     }
   }, [roomDetails?.roomId, userId, agoraToken, fetchAgoraToken]);
 
+  useEffect(() => {
+    if (roomDetails?.roomId) {
+      fetchChatMessages(roomDetails.roomId);
+    }
+  }, [roomDetails?.roomId, fetchChatMessages]);
+
+  useEffect(() => {
+    if (activeTab === "chat") {
+      setLastSeenCount(chatMessages.length);
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [activeTab, chatMessages.length]);
+
+  const unreadCount = activeTab === "video" ? Math.max(0, chatMessages.length - lastSeenCount) : 0;
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = messageInput.trim();
+    if (!trimmed || !roomDetails?.roomId || isSending) return;
+    setIsSending(true);
+    setMessageInput("");
+    await sendChatMessage(roomDetails.roomId, trimmed, userId || "You");
+    setIsSending(false);
+  };
+
   return (
     <Card className="rounded-none min-h-full h-auto w-full flex flex-col">
       {/* Header */}
-      <CardHeader className="flex items-center justify-between">
+      <CardHeader className="flex flex-row items-center justify-between py-3 px-4">
         <CardTitle>Communication</CardTitle>
+        <div className="flex items-center gap-1">
+          <Button
+            size="sm"
+            variant={activeTab === "video" ? "default" : "outline"}
+            onClick={() => setActiveTab("video")}
+          >
+            <Video className="h-4 w-4 mr-1" />
+            Video
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === "chat" ? "default" : "outline"}
+            onClick={() => setActiveTab("chat")}
+            className="relative"
+          >
+            <MessageSquare className="h-4 w-4 mr-1" />
+            Chat
+            {unreadCount > 0 && (
+              <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] px-1.5 min-w-[18px] h-[18px]">
+                {unreadCount}
+              </span>
+            )}
+          </Button>
+        </div>
       </CardHeader>
       <Separator />
 
-      {/* Video + Chat Section */}
-      <CardContent className="flex flex-row gap-4 h-full relative p-2">
-        {/* Video Feeds stacked vertically */}
+      {/* Video Section (kept mounted when hidden to preserve Agora call) */}
+      <CardContent
+        className={`flex flex-row gap-4 h-full relative p-2 ${activeTab === "video" ? "flex" : "hidden"}`}
+      >
         {AGORA_APP_ID && roomDetails && userId && agoraToken ? (
           <AgoraRTCProvider client={client}>
             <AgoraVideoCall userId={userId} />
@@ -160,6 +218,58 @@ export default function CommunicationPanel() {
           </div>
         )}
       </CardContent>
+
+      {/* Chat Section */}
+      {activeTab === "chat" && (
+        <CardContent className="flex flex-col flex-1 justify-between p-3 h-52 min-h-[208px]">
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            {chatMessages.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center mt-8">
+                No messages yet. Say hi to your partner!
+              </p>
+            ) : (
+              chatMessages.map((msg) => {
+                const isMe = msg.senderId === currentUserId || msg.senderName === userId;
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
+                  >
+                    <span className="text-[11px] text-gray-500 mb-0.5">{msg.senderName}</span>
+                    <div
+                      className={`px-3 py-1.5 rounded-lg text-sm max-w-[85%] break-words ${
+                        isMe ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          <form onSubmit={handleSendMessage} className="flex gap-2 pt-2 border-t mt-2">
+            <Input
+              value={messageInput}
+              onChange={(e) => setMessageInput(e.target.value)}
+              placeholder={
+                roomDetails?.isActive ? "Type a message..." : "Room is closed (read-only)"
+              }
+              disabled={!roomDetails?.isActive || isSending}
+              className="flex-1"
+            />
+            <Button
+              type="submit"
+              size="icon"
+              disabled={!roomDetails?.isActive || !messageInput.trim() || isSending}
+            >
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+        </CardContent>
+      )}
     </Card>
   );
 }

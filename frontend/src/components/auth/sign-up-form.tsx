@@ -65,18 +65,24 @@ export default function SignUpForm() {
       const verificationToken = data.verificationToken;
       if (verificationToken) {
         setIsRedirecting(true);
+        const devCodeNote = data.devVerificationCode
+          ? ` (Demo mode — verification code: ${data.devVerificationCode})`
+          : "";
         setDialog({
           open: true,
           message: "Registration successful!",
-          description:
-            "Please check your email for the verification code. Redirecting to verification page...",
+          description: `Please check your email for the verification code.${devCodeNote} Redirecting to verification page...`,
           icon: "circle-check",
           setOpen: () => {},
           showCloseButton: false,
         });
 
+        const nextUrl = data.devVerificationCode
+          ? `/verify/${verificationToken}?code=${data.devVerificationCode}`
+          : `/verify/${verificationToken}`;
+
         setTimeout(() => {
-          router.push(`/verify/${verificationToken}`);
+          router.push(nextUrl);
         }, 1500);
       }
     },

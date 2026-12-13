@@ -23,6 +23,7 @@ export interface RegisterRequest {
 export interface RegisterResponse {
   message: string;
   verificationToken?: string;
+  devVerificationCode?: number;
 }
 
 export interface User {
@@ -296,7 +297,9 @@ export const authAPI = {
     return res.data;
   },
 
-  resendVerification: async (verificationToken: string): Promise<{ message?: string }> => {
+  resendVerification: async (
+    verificationToken: string,
+  ): Promise<{ message?: string; devVerificationCode?: number }> => {
     const res = await axios.post(`${apiConfig.userService.baseURL}/v1/resend`, {
       verificationToken,
     });
@@ -339,6 +342,14 @@ export const accountAPI = {
   },
 };
 
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: string;
+}
+
 export const collaborationAPI = {
   getRoomDetails: async (roomId: string): Promise<RoomDetailsResponse> => {
     const res = await authRequest<RoomDetailsResponse>({
@@ -361,6 +372,50 @@ export const collaborationAPI = {
       method: "PATCH",
       url: `${apiConfig.collaborationService.httpURL}/api/v1/rooms/${roomId}/language`,
       data: { language },
+    });
+    return res.data;
+  },
+
+  getChatMessages: async (
+    roomId: string,
+  ): Promise<{ success: boolean; messages: ChatMessage[] }> => {
+    const res = await authRequest<{ success: boolean; messages: ChatMessage[] }>({
+      method: "GET",
+      url: `${apiConfig.collaborationService.httpURL}/api/v1/rooms/${roomId}/chat`,
+    });
+    return res.data;
+  },
+
+  sendChatMessage: async (
+    roomId: string,
+    text: string,
+    senderName?: string,
+  ): Promise<{ success: boolean; message: ChatMessage }> => {
+    const res = await authRequest<{ success: boolean; message: ChatMessage }>({
+      method: "POST",
+      url: `${apiConfig.collaborationService.httpURL}/api/v1/rooms/${roomId}/chat`,
+      data: { text, senderName },
+    });
+    return res.data;
+  },
+
+  createPrivateRoom: async (
+    topic?: string,
+    difficulty?: string,
+    programmingLanguage?: string,
+  ): Promise<{ success: boolean; room: RoomDetails }> => {
+    const res = await authRequest<{ success: boolean; room: RoomDetails }>({
+      method: "POST",
+      url: `${apiConfig.collaborationService.httpURL}/api/v1/rooms/private`,
+      data: { topic, difficulty, programmingLanguage },
+    });
+    return res.data;
+  },
+
+  joinRoom: async (roomId: string): Promise<{ success: boolean; room: RoomDetails }> => {
+    const res = await authRequest<{ success: boolean; room: RoomDetails }>({
+      method: "POST",
+      url: `${apiConfig.collaborationService.httpURL}/api/v1/rooms/${roomId}/join`,
     });
     return res.data;
   },
